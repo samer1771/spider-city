@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Spider City — Prototype</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101827;color:#fff;font-family:system-ui,Arial}
+#game{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;top:12px;right:12px;left:12px;display:flex;justify-content:space-between;pointer-events:none;gap:8px}
+.pill{background:#08111dcc;border:1px solid #ffffff30;border-radius:14px;padding:8px 12px;font-size:13px;backdrop-filter:blur(8px)}
+#help{position:fixed;top:58px;right:12px;background:#08111dcc;border:1px solid #ffffff30;border-radius:12px;padding:8px 11px;font-size:12px;max-width:240px;pointer-events:none}
+#controls{position:fixed;bottom:18px;left:0;right:0;display:flex;justify-content:space-between;align-items:end;padding:0 18px;pointer-events:none}
+.cluster{display:flex;gap:10px;pointer-events:auto}
+button{border:1px solid #ffffff55;background:#101c2ddd;color:white;border-radius:50%;width:64px;height:64px;font-size:12px;font-weight:700;box-shadow:0 5px 20px #0007;touch-action:none}
+button:active{background:#d52d39}
+#jump{width:76px;height:76px;background:#a91f2b}
+#start{position:fixed;inset:0;background:linear-gradient(#07101bd9,#07101df2);display:grid;place-items:center;padding:24px;text-align:center}
+.panel{max-width:420px;background:#111e30;border:1px solid #ffffff30;border-radius:22px;padding:24px;box-shadow:0 20px 60px #0009}
+.panel h1{margin:0 0 8px;font-size:27px}.panel p{line-height:1.7;color:#cbd5e1;font-size:14px}
+#play{border:0;border-radius:14px;width:auto;height:auto;padding:14px 28px;background:#d52d39;font-size:16px}
+.small{font-size:11px;color:#94a3b8}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><div class="pill">🕷️ SPIDER CITY — تجربة أولية</div><div class="pill" id="score">المسافة: 0 م</div></div>
+<div id="help">اسحب يميناً ويساراً لتوجيه الحركة. اضغط «شبكة» للتأرجح و«قفز» للقفز.</div>
+<div id="controls">
+ <div class="cluster"><button id="web">شبكة<br>🕸️</button><button id="left">◀</button><button id="right">▶</button></div>
+ <button id="jump">قفز</button>
+</div>
+<div id="start"><div class="panel">
+<h1>🕷️ Spider City</h1>
+<p>نموذج أولي قابل للعب على الهاتف: تحرّك بين مباني المدينة، اقفز وتأرجح بخيط العنكبوت. هذه تجربة تجريبية برسومات ثلاثية الأبعاد مبسطة وليست لعبة Marvel كاملة.</p>
+<button id="play">ابدأ اللعب</button>
+<p class="small">أفضل عرض بالوضع الأفقي. استخدم أزرار اللمس أو لوحة المفاتيح.</p>
+</div></div>
+<script>
+const c=document.getElementById('game'),ctx=c.getContext('2d');
+let W=0,H=0,dpr=1,started=false,player={x:0,y:0,vx:0,vy:0,z:0},camera=0,web=false,score=0,keys={},touch={left:false,right:false};
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*dpr;c.height=H*dpr;c.style.width=W+'px';c.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+const buildings=[];
+for(let i=0;i<80;i++){let x=i*190+(Math.random()*50);buildings.push({x,w:90+Math.random()*65,h:160+Math.random()*300,shade:20+Math.random()*25,windows:Math.random()})}
+function rect(x,y,w,h,col){ctx.fillStyle=col;ctx.fillRect(x,y,w,h)}
+function draw(){
+ ctx.clearRect(0,0,W,H);
+ let sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#142b48');sky.addColorStop(.62,'#42627b');sky.addColorStop(1,'#182331');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ // distant skyline
+ for(let i=0;i<28;i++){let x=((i*110-camera*.22)%(W+110)+W+110)%(W+110)-50;let h=100+(i*37%160);rect(x,H*.55-h,75,h,'#25394c')}
+ // road / city canyon
+ rect(0,H*.76,W,H*.24,'#17202b');
+ for(const b of buildings){let sx=b.x-camera*.8;if(sx<-180||sx>W+100)continue;let top=H*.76-b.h*.72;
+ rect(sx,top,b.w,b.h*.72,`rgb(${b.shade},${b.shade+15},${b.shade+27})`);
+ rect(sx-5,top,b.w+10,8,'#526779');
+ for(let yy=top+22;yy<H*.74;yy+=27)for(let xx=sx+12;xx<sx+b.w-8;xx+=22){rect(xx,yy,10,13,b.windows>.25?'#e8c77a':'#7e9aab')}
+ }
+ // swinging web
+ let px=W*.48,py=H*.52-player.z;
+ if(web){ctx.strokeStyle='#e8edf3';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px+95,35);ctx.stroke()}
+ // shadow
+ ctx.fillStyle='#0006';ctx.beginPath();ctx.ellipse(px,H*.765,22,6,0,0,Math.PI*2);ctx.fill();
+ // hero stylized
+ ctx.save();ctx.translate(px,py);ctx.rotate(Math.max(-.35,Math.min(.35,player.vx*.025)));
+ // legs
+ rect(-10,13,8,23,'#172d5d');rect(3,13,8,23,'#172d5d');
+ // torso
+ ctx.fillStyle='#c92835';ctx.beginPath();ctx.roundRect(-13,-18,26,34,8);ctx.fill();
+ // blue sides
+ rect(-13,-5,6,20,'#173b82');rect(7,-5,6,20,'#173b82');
+ // head
+ ctx.fillStyle='#c92835';ctx.beginPath();ctx.arc(0,-26,12,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='white';ctx.beginPath();ctx.ellipse(-5,-27,4,2.3,-.2,0,Math.PI*2);ctx.ellipse(5,-27,4,2.3,.2,0,Math.PI*2);ctx.fill();
+ ctx.restore();
+ // skyline lights / vignette
+ let vg=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.2,W/2,H/2,Math.max(W,H)*.72);vg.addColorStop(0,'transparent');vg.addColorStop(1,'#02081166');ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+}
+let last=0;
+function loop(t){let dt=Math.min((t-last)/16.67,2)||1;last=t;
+ if(started){
+  if(keys.ArrowLeft||touch.left)player.vx-=.22*dt;
+  if(keys.ArrowRight||touch.right)player.vx+=.22*dt;
+  player.vx*=Math.pow(.985,dt);
+  if(web){player.vy+=.18*dt;player.z+=player.vy*dt;if(player.z<0){player.z=0;player.vy=0;web=false}}
+  else {player.z+=player.vy*dt;player.vy-=.35*dt;if(player.z<0){player.z=0;player.vy=0}}
+  player.x+=player.vx*dt;camera=Math.max(0,player.x);score=Math.floor(camera/10);document.getElementById('score').textContent='المسافة: '+score+' م';
+ }
+ draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+document.getElementById('play').onclick=()=>{started=true;document.getElementById('start').style.display='none';player.vy=3};
+function bind(id,prop){let el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.preventDefault();touch[prop]=true});['pointerup','pointercancel','pointerleave'].forEach(ev=>el.addEventListener(ev,()=>touch[prop]=false))}
+bind('left','left');bind('right','right');
+document.getElementById('jump').addEventListener('pointerdown',e=>{e.preventDefault();if(player.z===0){player.vy=7.5}});
+document.getElementById('web').addEventListener('pointerdown',e=>{e.preventDefault();web=!web;if(web){player.vy=3.5;player.z=Math.max(player.z,60)}});
+addEventListener('keydown',e=>{keys[e.key]=true;if(e.key===' '&&player.z===0)player.vy=7.5;if(e.key==='e')web=!web});
+addEventListener('keyup',e=>keys[e.key]=false);
+let sx=0; c.addEventListener('pointerdown',e=>sx=e.clientX);c.addEventListener('pointermove',e=>{if(e.buttons&&Math.abs(e.clientX-sx)>12){player.vx+=(e.clientX-sx)*.001;sx=e.clientX}});
+</script>
+</body></html>
